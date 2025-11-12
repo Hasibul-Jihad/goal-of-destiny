@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard - Goal of Destiny</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+    <style>
+        .admin-container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+        
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 3rem;
+        }
+        
+        .stat-card {
+            background: #1f2937;
+            padding: 1.5rem;
+            border-radius: 0.5rem;
+            border: 1px solid #374151;
+        }
+        
+        .stat-value {
+            font-size: 2.5rem;
+            font-weight: bold;
+            color: #ef4444;
+            margin-bottom: 0.5rem;
+        }
+        
+        .stat-label {
+            color: #9ca3af;
+            font-size: 0.875rem;
+        }
+        
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+        }
+        
+        .data-table {
+            background: #1f2937;
+            border-radius: 0.5rem;
+            overflow: hidden;
+            border: 1px solid #374151;
+        }
+        
+        .table-container {
+            overflow-x: auto;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        
+        th {
+            background: #111827;
+            padding: 1rem;
+            text-align: left;
+            font-weight: 600;
+            color: #f3f4f6;
+            border-bottom: 1px solid #374151;
+        }
+        
+        td {
+            padding: 1rem;
+            border-bottom: 1px solid #374151;
+            color: #d1d5db;
+        }
+        
+        tr:last-child td {
+            border-bottom: none;
+        }
+        
+        tr:hover {
+            background: #374151;
+        }
+        
+        .badge {
+            display: inline-block;
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+        
+        .badge-success {
+            background: #22c55e;
+            color: white;
+        }
+        
+        .badge-danger {
+            background: #ef4444;
+            color: white;
+        }
+        
+        .btn-toggle {
+            padding: 0.5rem 1rem;
+            border-radius: 0.375rem;
+            border: none;
+            cursor: pointer;
+            font-size: 0.875rem;
+            transition: all 0.2s;
+        }
+        
+        .btn-activate {
+            background: #22c55e;
+            color: white;
+        }
+        
+        .btn-deactivate {
+            background: #ef4444;
+            color: white;
+        }
+        
+        .btn-make-admin {
+            background: #3b82f6;
+            color: white;
+        }
+        
+        .btn-remove-admin {
+            background: #f97316;
+            color: white;
+        }
+        
+        .btn-toggle:hover {
+            opacity: 0.8;
+        }
+        
+        .btn-actions {
+            display: flex;
+            gap: 0.5rem;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <script type="text/babel">
+    {% raw %}
+        const { useState, useEffect } = React;
+        const API_BASE = '/api';
+
+        const ArrowLeftIcon = () => (
+            <svg className="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            </svg>
+        );
+
+        function AdminDashboard() {
+            const [stats, setStats] = useState(null);
+            const [users, setUsers] = useState([]);
+            const [articles, setArticles] = useState([]);
+            const [loading, setLoading] = useState(true);
+            const [currentUser, setCurrentUser] = useState(null);
+
+            useEffect(() => {
+                loadDashboardData();
+            }, []);
+
+            const loadDashboardData = async () => {
+                try {
+                    // Check authentication
+                    const authRes = await fetch(`${API_BASE}/auth/check`, { credentials: 'include' });
+                    const authData = await authRes.json();
+                    
+                    if (!authData.authenticated || !authData.user.is_admin) {
+                        window.location.href = '/';
+                        return;
+                    }
+                    
+                    setCurrentUser(authData.user);
+
+                    // Load stats
+                    const statsRes = await fetch(`${API_BASE}/admin/stats`, { credentials: 'include' });
+                    const statsData = await statsRes.json();
+                    if (statsData.success) setStats(statsData.stats);
+
+                    // Load users
+                    const usersRes = await fetch(`${API_BASE}/admin/users`, { credentials: 'include' });
+                    const usersData = await usersRes.json();
+                    if (usersData.success) setUsers(usersData.users);
+
+                    // Load articles
+                    const articlesRes = await fetch(`${API_BASE}/articles`);
+                    const articlesData = await articlesRes.json();
+                    if (articlesData.success) setArticles(articlesData.articles);
+
+                    setLoading(false);
+                } catch (error) {
+                    console.error('Error loading dashboard:', error);
+                    setLoading(false);
+                }
+            };
+
+            const toggleUserActive = async (userId) => {
+                try {
+                    const res = await fetch(`${API_BASE}/admin/users/${userId}/toggle-active`, {
+                        method: 'POST',
+                        credentials: 'include'
+                    });
+                    const data = await res.json();
+                    
+                    if (data.success) {
+                        setUsers(users.map(u => u.id === userId ? data.user : u));
+                    } else {
+                        alert(data.error);
+                    }
+                } catch (error) {
+                    console.error('Error toggling user:', error);
+                }
+            };
+
+            const toggleUserAdmin = async (userId) => {
+                try {
+                    const res = await fetch(`${API_BASE}/admin/users/${userId}/toggle-admin`, {
+                        method: 'POST',
+                        credentials: 'include'
+                    });
+                    const data = await res.json();
+                    
+                    if (data.success) {
+                        setUsers(users.map(u => u.id === userId ? data.user : u));
+                    } else {
+                        alert(data.error);
+                    }
+                } catch (error) {
+                    console.error('Error toggling admin:', error);
+                }
+            };
+
+            const logout = async () => {
+                try {
+                    await fetch(`${API_BASE}/auth/logout`, {
+                        method: 'POST',
+                        credentials: 'include'
+                    });
+                    window.location.href = '/';
+                } catch (error) {
+                    console.error('Error logging out:', error);
+                }
+            };
+
+            if (loading) {
+                return (
+                    <div className="loading-container">
+                        <div className="loading-text">Loading dashboard...</div>
+                    </div>
+                );
+            }
+
+            return (
+                <div>
+                    <header className="header">
+                        <div className="header-container">
+                            <div className="logo" onClick={() => window.location.href = '/'}>
+                                <div className="logo-icon">⚽</div>
+                                <div className="logo-text">
+                                    <div className="logo-line1">
+                                        <span style={{color: 'white'}}>GOAL</span>
+                                        <span style={{color: '#ef4444'}}> OF</span>
+                                    </div>
+                                    <div className="logo-line2">DESTINY</div>
+                                </div>
+                            </div>
+                            <div style={{display: 'flex', gap: '1rem', alignItems: 'center'}}>
+                                <span style={{color: '#9ca3af'}}>Admin: {currentUser?.username}</span>
+                                <button onClick={logout} className="btn-secondary" style={{padding: '0.5rem 1rem'}}>
+                                    Logout
+                                </button>
+                            </div>
+                        </div>
+                    </header>
+
+                    <div className="admin-container">
+                        <div style={{marginBottom: '2rem'}}>
+                            <button onClick={() => window.location.href = '/'} className="back-button">
+                                <ArrowLeftIcon />
+                                Back to Website
+                            </button>
+                        </div>
+
+                        <h1 style={{fontSize: '2rem', fontWeight: 'bold', marginBottom: '2rem'}}>
+                            Admin Dashboard
+                        </h1>
+
+                        {/* Stats Grid */}
+                        {stats && (
+                            <div className="stats-grid">
+                                <div className="stat-card">
+                                    <div className="stat-value">{stats.total_users}</div>
+                                    <div className="stat-label">Total Users</div>
+                                </div>
+                                <div className="stat-card">
+                                    <div className="stat-value">{stats.active_users}</div>
+                                    <div className="stat-label">Active Users</div>
+                                </div>
+                                <div className="stat-card">
+                                    <div className="stat-value">{stats.total_articles}</div>
+                                    <div className="stat-label">Total Articles</div>
+                                </div>
+                                <div className="stat-card">
+                                    <div className="stat-value">{stats.admin_users}</div>
+                                    <div className="stat-label">Admin Users</div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Users Table */}
+                        <div style={{marginBottom: '3rem'}}>
+                            <div className="section-header">
+                                <h2 style={{fontSize: '1.5rem', fontWeight: 'bold'}}>User Management</h2>
+                            </div>
+                            <div className="data-table">
+                                <div className="table-container">
+                                    <table>
+                                        <thead>
+                                            <tr>
+                                                <th>ID</th>
+                                                <th>Username</th>
+                                                <th>Email</th>
+                                                <th>Full Name</th>
+                                                <th>Status</th>
+                                                <th>Role</th>
+                                                <th>Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {users.map(user => (
+                                                <tr key={user.id}>
+                                                    <td>{user.id}</td>
+                                                    <td>{user.username}</td>
+                                                    <td>{user.email}</td>
+                                                    <td>{user.full_name || '-'}</td>
+                                                    <td>
+                                                        <span className={`badge ${user.is_active ? 'badge-success' : 'badge-danger'}`}>
+                                                            {user.is_active ? 'Active' : 'Inactive'}
+                                                        </span>
+                                                    </td>
+                                                    <td>
+                                                        <span className={`badge ${user.is_admin ? 'badge-success' : 'badge-danger'}`}>
+                                                            {user.is_admin ? 'Admin' : 'User'}
+                                                        </span>
+                                                    </td>
+                                                    <td>
+                                                        <div className="btn-actions">
+                                                            <button
+                                                                onClick={() => toggleUserActive(user.id)}
+                                                                className={`btn-toggle ${user.is_active ? 'btn-deactivate' : 'btn-activate'}`}
+                                                                disabled={user.id === currentUser?.id}
+                                                            >
+                                                                {user.is_active ? 'Deactivate' : 'Activate'}
+                                                            </button>
+                                                            <button
+                                                                onClick={() => toggleUserAdmin(user.id)}
+                                                                className={`btn-toggle ${user.is_admin ? 'btn-remove-admin' : 'btn-make-admin'}`}
+                                                                disabled={user.id === currentUser?.id}
+                                                            >
+                                                                {user.is_admin ? 'Remove Admin' : 'Make Admin'}
+                                                            </button>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Articles Table */}
+                        <div>
+                            <div className="section-header">
+                                <h2 style={{fontSize: '1.5rem', fontWeight: 'bold'}}>Articles Overview</h2>
+                            </div>
+                            <div className="data-table">
+                                <div className="table-container">
+                                    <table>
+                                        <thead>
+                                            <tr>
+                                                <th>ID</th>
+                                                <th>Title</th>
+                                                <th>Author</th>
+                                                <th>Category</th>
+                                                <th>Date</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {articles.map(article => (
+                                                <tr key={article.id}>
+                                                    <td>{article.id}</td>
+                                                    <td>{article.title}</td>
+                                                    <td>{article.author}</td>
+                                                    <td>
+                                                        <span className="badge badge-success">
+                                                            {article.category.toUpperCase()}
+                                                        </span>
+                                                    </td>
+                                                    <td>{new Date(article.timestamp).toLocaleDateString()}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        ReactDOM.render(<AdminDashboard />, document.getElementById('root'));
+    {% endraw %}
+    </script>
+</body>
+</html>
